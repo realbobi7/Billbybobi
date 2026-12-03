@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BOBI — Shop Billing &amp; Items</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #FFFFFF;
+      color: #0F172A;
+    }
+    .bobi-blue { background-color: #1E3A8A; }
+    .bobi-blue-text { color: #1E3A8A; }
+    .card-blue-grad {
+      background: linear-gradient(135deg, #0F296D 0%, #1E3A8A 55%, #2548B5 100%);
+    }
+    @page {
+      size: A4 portrait;
+      margin: 12mm;
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #printable-bill, #printable-bill * { visibility: visible; }
+      #printable-bill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 210mm;
+        max-width: 100%;
+        min-height: 270mm;
+        border: none !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+        padding: 8mm !important;
+        background: #FFFFFF !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-white text-slate-900">
+
+  <!-- PIN Lock Screen -->
+  <div id="pin-lock-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-50 px-4 no-print">
+    <div class="w-full max-w-sm bg-white border border-slate-200 rounded-3xl shadow-xl overflow-hidden">
+      <div class="bobi-blue text-white px-6 py-6 text-center">
+        <div class="mx-auto mb-3 h-12 w-12 rounded-2xl bg-white/15 flex items-center justify-center">
+          <i data-lucide="lock" class="w-6 h-6 text-white"></i>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-widest leading-none">BOBI</h1>
+        <p class="text-xs text-blue-200 mt-1">Grocery, Spices &amp; Gelomal Store</p>
+      </div>
+      <form id="pin-form" class="p-6 space-y-4">
+        <div>
+          <label for="pin-input" class="block text-xs font-semibold text-slate-600 mb-1.5 text-center uppercase tracking-wider">Enter App PIN to Open</label>
+          <div class="relative">
+            <input id="pin-input" type="password" inputmode="numeric" autocomplete="off" required placeholder="Enter PIN"
+              class="w-full px-4 py-3 text-center text-lg font-bold tracking-widest border border-slate-300 rounded-xl focus:outline-none focus:border-[#1E3A8A]" />
+            <button id="btn-toggle-pin-vis" type="button" aria-label="Show or hide PIN"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <p id="pin-error" class="hidden text-xs text-rose-600 font-medium text-center mt-2">Incorrect PIN. Please try again.</p>
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bobi-blue text-white text-sm font-bold hover:bg-blue-800 transition shadow-sm">
+          Unlock BOBI App
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 rounded-lg bg-[#1E3A8A] px-4 py-2.5 text-sm font-medium text-white shadow-lg no-print">
+    <span id="toast-msg">Done</span>
+  </div>
+
+  <!-- Top Header: ONLY BOBI + Shop Name + Sidebar Toggle + Lock -->
+  <header class="bobi-blue text-white w-full border-b border-blue-900 sticky top-0 z-30 no-print">
+    <div class="w-full px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <button id="btn-toggle-sidebar" type="button" aria-label="Toggle Sidebar"
+          class="p-2 rounded-lg hover:bg-blue-800 text-white transition focus:outline-none">
+          <i data-lucide="menu" class="w-6 h-6"></i>
+        </button>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-widest leading-none">BOBI</h1>
+          <p class="text-xs text-blue-200 mt-0.5">Grocery, Spices &amp; Gelomal Store</p>
+        </div>
+      </div>
+      <button id="btn-lock-app" type="button" title="Lock App"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-950/50 hover:bg-blue-800 text-xs font-semibold text-blue-100 hover:text-white transition">
+        <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+        <span>Lock</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- App Shell: Sidebar + Main Workspace -->
+  <div class="flex flex-1 relative">
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden no-print"></div>
+
+    <!-- Sidebar (Left) -->
+    <aside id="sidebar"
+      class="fixed lg:static inset-y-0 left-0 z-40 w-72 bg-slate-50 border-r border-slate-200 flex flex-col transition-transform duration-200 -translate-x-full lg:translate-x-0 shrink-0 no-print">
+      
+      <!-- Sidebar Menu -->
+      <div class="p-3 border-b border-slate-200 space-y-1">
+        <div class="flex items-center justify-between px-2 py-1 lg:hidden">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Menu</span>
+          <button id="btn-close-sidebar" type="button" class="p-1 text-slate-500 hover:text-slate-800">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <button type="button" data-nav="home" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-semibold bg-[#1E3A8A] text-white transition">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i>
+          Home
+        </button>
+        <button type="button" data-nav="new-bill" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-200/70 transition">
+          <i data-lucide="receipt" class="w-4 h-4"></i>
+          New Bill
+        </button>
+        <button type="button" data-nav="customers" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-200/70 transition">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          Customer List
+        </button>
+        <button type="button" data-nav="manage-items" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-200/70 transition">
+          <i data-lucide="package" class="w-4 h-4"></i>
+          Manage Your Items
+        </button>
+        <button type="button" data-nav="edit-names" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-200/70 transition">
+          <i data-lucide="pencil" class="w-4 h-4"></i>
+          Edit Your Items Name
+        </button>
+        <button type="button" data-nav="latest-bills" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-200/70 transition">
+          <i data-lucide="file-text" class="w-4 h-4"></i>
+          Latest Bills (PDF)
+        </button>
+      </div>
+
+      <!-- Sidebar Items Section (Below Menu) -->
+      <div class="flex-1 flex flex-col min-h-0">
+        <div class="px-4 py-2.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#1E3A8A]">Items</span>
+          <span id="sidebar-item-count" class="text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-full">30</span>
+        </div>
+        <div id="sidebar-items-list" class="flex-1 overflow-y-auto divide-y divide-slate-200/70 px-2 py-1 max-h-[calc(100vh-340px)]">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 p-4 sm:p-6 lg:p-8 bg-white min-w-0">
+
+      <!-- VIEW 1: HOME (EDGE-TO-EDGE COMPACT 2-SLIDE BANNER + OUR SERVICES + CARDS) -->
+      <section id="view-home" class="-mx-4 sm:-mx-6 lg:-mx-8 -my-4 sm:-my-6 lg:-my-8 p-2.5 sm:p-3.5 bg-slate-50/70 min-h-full">
+
+        <!-- Edge-to-Edge Compact Auto-Sliding 2-Banner Carousel (Dark Red & Dark Yellow) -->
+        <div class="-mx-2.5 sm:-mx-3.5 mt-0.5 mb-3.5 relative overflow-hidden shadow-sm">
+          <div id="banner-track" class="flex transition-transform duration-500 ease-in-out">
+            <!-- Slide 1: Dark Red -->
+            <div data-nav="new-bill" role="button" tabindex="0"
+              class="w-full shrink-0 h-32 sm:h-36 bg-gradient-to-r from-[#7F1D1D] via-[#991B1B] to-[#B91C1C] text-white px-5 sm:px-8 flex flex-col items-center justify-center text-center cursor-pointer">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-red-100 text-[10px] font-bold tracking-wider uppercase mb-1.5">
+                <i data-lucide="sparkles" class="w-3 h-3"></i>
+                100% Free Billing
+              </span>
+              <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">Create Free Bills Instantly</h2>
+              <p class="text-xs text-red-100 mt-1 max-w-md">Fast, Smart &amp; Easy Shop Billing — Generate PDF Invoices Free</p>
+            </div>
+            <!-- Slide 2: Dark Yellow -->
+            <div data-nav="latest-bills" role="button" tabindex="0"
+              class="w-full shrink-0 h-32 sm:h-36 bg-gradient-to-r from-[#713F12] via-[#854D0E] to-[#A16207] text-white px-5 sm:px-8 flex flex-col items-center justify-center text-center cursor-pointer">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-amber-100 text-[10px] font-bold tracking-wider uppercase mb-1.5">
+                <i data-lucide="file-check-2" class="w-3 h-3"></i>
+                Instant PDF &amp; Tracking
+              </span>
+              <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">Smart Shop &amp; PDF Invoices</h2>
+              <p class="text-xs text-amber-100 mt-1 max-w-md">Manage Items, Track Customer Bills &amp; Print Clean BOBI Receipts</p>
+            </div>
+          </div>
+          <!-- Slide Dots -->
+          <div class="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5">
+            <button type="button" data-banner-dot="0" aria-label="Slide 1" class="banner-dot w-4 h-1.5 rounded-full bg-white transition-all"></button>
+            <button type="button" data-banner-dot="1" aria-label="Slide 2" class="banner-dot w-1.5 h-1.5 rounded-full bg-white/50 transition-all"></button>
+          </div>
+        </div>
+
+        <!-- Our Services Heading -->
+        <div class="flex items-center justify-between mb-2.5 px-0.5">
+          <h3 class="text-sm sm:text-base font-extrabold text-[#1E3A8A] tracking-wide uppercase">Our Services</h3>
+        </div>
+
+        <div class="w-full flex flex-col gap-3">
+
+          <!-- Card 1: New Bill -->
+          <button type="button" data-nav="new-bill"
+            class="home-card group w-full text-left px-5 sm:px-6 py-5 rounded-2xl bg-white border border-blue-200 border-l-[6px] border-l-[#1E3A8A] shadow-sm hover:shadow-md hover:bg-blue-50/30 transition flex items-center justify-between gap-4">
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="h-12 w-12 rounded-xl bg-blue-50 text-[#1E3A8A] flex items-center justify-center shrink-0 group-hover:bg-[#1E3A8A] group-hover:text-white transition">
+                <i data-lucide="receipt" class="w-6 h-6"></i>
+              </div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900 group-hover:text-[#1E3A8A] truncate">New Bill</h2>
+            </div>
+            <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400 group-hover:text-[#1E3A8A] group-hover:translate-x-0.5 shrink-0 transition"></i>
+          </button>
+
+          <!-- Card 2: Customer List -->
+          <button type="button" data-nav="customers"
+            class="home-card group w-full text-left px-5 sm:px-6 py-5 rounded-2xl bg-white border border-blue-200 border-l-[6px] border-l-sky-600 shadow-sm hover:shadow-md hover:bg-sky-50/30 transition flex items-center justify-between gap-4">
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="h-12 w-12 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0 group-hover:bg-sky-600 group-hover:text-white transition">
+                <i data-lucide="users" class="w-6 h-6"></i>
+              </div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900 group-hover:text-sky-700 truncate">Customer List</h2>
+            </div>
+            <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400 group-hover:text-sky-600 group-hover:translate-x-0.5 shrink-0 transition"></i>
+          </button>
+
+          <!-- Card 3: Manage Your Items -->
+          <button type="button" data-nav="manage-items"
+            class="home-card group w-full text-left px-5 sm:px-6 py-5 rounded-2xl bg-white border border-blue-200 border-l-[6px] border-l-slate-800 shadow-sm hover:shadow-md hover:bg-slate-50 transition flex items-center justify-between gap-4">
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="h-12 w-12 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0 group-hover:bg-slate-800 group-hover:text-white transition">
+                <i data-lucide="package" class="w-6 h-6"></i>
+              </div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900 truncate">Manage Your Items</h2>
+            </div>
+            <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400 group-hover:text-slate-800 group-hover:translate-x-0.5 shrink-0 transition"></i>
+          </button>
+
+          <!-- Card 4: Latest Bills (PDF) -->
+          <button type="button" data-nav="latest-bills"
+            class="home-card group w-full text-left px-5 sm:px-6 py-5 rounded-2xl bg-white border border-blue-200 border-l-[6px] border-l-emerald-600 shadow-sm hover:shadow-md hover:bg-emerald-50/30 transition flex items-center justify-between gap-4">
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="h-12 w-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition">
+                <i data-lucide="file-text" class="w-6 h-6"></i>
+              </div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900 group-hover:text-emerald-700 truncate">Latest Bills (PDF)</h2>
+            </div>
+            <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400 group-hover:text-emerald-600 group-hover:translate-x-0.5 shrink-0 transition"></i>
+          </button>
+
+        </div>
+
+        <!-- Quick Action Buttons Below Home Cards -->
+        <div class="w-full mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <button id="btn-home-add-item" type="button"
+            class="px-4 py-3.5 rounded-2xl bg-white border border-blue-200 hover:border-[#1E3A8A] shadow-sm hover:shadow transition flex items-center gap-3 text-left">
+            <div class="h-9 w-9 rounded-lg bg-blue-50 text-[#1E3A8A] flex items-center justify-center shrink-0">
+              <i data-lucide="plus-circle" class="w-5 h-5"></i>
+            </div>
+            <span class="text-xs sm:text-sm font-bold text-slate-800">Add Item</span>
+          </button>
+
+          <button id="btn-home-bill-track" type="button" data-nav="bill-track"
+            class="px-4 py-3.5 rounded-2xl bg-white border border-blue-200 hover:border-sky-600 shadow-sm hover:shadow transition flex items-center gap-3 text-left">
+            <div class="h-9 w-9 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+              <i data-lucide="search-check" class="w-5 h-5"></i>
+            </div>
+            <span class="text-xs sm:text-sm font-bold text-slate-800">Customer Bill Track</span>
+          </button>
+
+          <button id="btn-home-edit-bill-header" type="button"
+            class="px-4 py-3.5 rounded-2xl bg-white border border-blue-200 hover:border-slate-700 shadow-sm hover:shadow transition flex items-center gap-3 text-left">
+            <div class="h-9 w-9 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+              <i data-lucide="edit-3" class="w-5 h-5"></i>
+            </div>
+            <span class="text-xs sm:text-sm font-bold text-slate-800">Edit Bill Name</span>
+          </button>
+
+          <button id="btn-home-pdf-view" type="button"
+            class="px-4 py-3.5 rounded-2xl bg-white border border-blue-200 hover:border-emerald-600 shadow-sm hover:shadow transition flex items-center gap-3 text-left">
+            <div class="h-9 w-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <i data-lucide="file-check-2" class="w-5 h-5"></i>
+            </div>
+            <span class="text-xs sm:text-sm font-bold text-slate-800">PDF Bill View</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- VIEW 2: NEW BILL / EDIT BILL -->
+      <section id="view-new-bill" class="hidden max-w-6xl mx-auto space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 no-print">
+          <div class="flex items-center gap-2">
+            <button type="button" data-nav="home" class="back-home-btn p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <h2 id="bill-view-title" class="text-lg font-bold bobi-blue-text">New Bill — Generate Invoice</h2>
+          </div>
+          <button id="btn-clear-bill" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50">
+            Clear / Start New Bill
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Left: Add Items to Bill (with Optional kg / Liter) -->
+          <div class="lg:col-span-6 space-y-4 no-print">
+            <div class="p-4 border border-slate-200 rounded-2xl bg-slate-50/50 space-y-3">
+              <h3 class="text-sm font-bold text-slate-800">Add Item to Bill</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div class="sm:col-span-12">
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Select Item</label>
+                  <select id="bill-select-item" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]">
+                    <!-- Populated by JS -->
+                  </select>
+                </div>
+                <div class="sm:col-span-4">
+                  <label class="block text-xs font-medium text-slate-600 mb-1">Unit (Optional)</label>
+                  <select id="bill-input-unit" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]">
+                    <option value="">None (Qty)</option>
+                    <option value="kg">Kilogram (kg)</option>
+                    <option value="g">Gram (g)</option>
+                    <option value="L">Liter (L)</option>
+                    <option value="ml">Milliliter (ml)</option>
+                    <option value="pcs">Pieces (pcs)</option>
+                  </select>
+                </div>
+                <div class="sm:col-span-4">
+                  <label id="bill-qty-label" class="block text-xs font-medium text-slate-600 mb-1">Quantity</label>
+                  <input id="bill-input-qty" type="number" min="0.01" step="0.5" value="1"
+                    class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]" />
+                </div>
+                <div class="sm:col-span-4">
+                  <label id="bill-rate-label" class="block text-xs font-medium text-slate-600 mb-1">Rate (₹)</label>
+                  <input id="bill-input-rate" type="number" min="0" step="1" value="0"
+                    class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]" />
+                </div>
+              </div>
+              <div id="unit-quick-presets" class="flex flex-wrap items-center gap-1.5 pt-1">
+                <!-- Populated dynamically based on selected unit -->
+              </div>
+              <button id="btn-add-to-bill" type="button" class="w-full py-2.5 rounded-xl bobi-blue text-white text-sm font-semibold hover:bg-blue-800 transition">
+                + Add to Bill
+              </button>
+            </div>
+
+            <!-- Customer Details for Bill -->
+            <div class="p-4 border border-slate-200 rounded-2xl space-y-3">
+              <h3 class="text-sm font-bold text-slate-800">Customer Details (Optional)</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input id="bill-customer-name" type="text" placeholder="Customer Name"
+                  class="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]" />
+                <input id="bill-customer-phone" type="text" placeholder="Phone Number"
+                  class="px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Professional BOBI PDF Invoice Preview (Matching Attached Invoice Format) -->
+          <div class="lg:col-span-6">
+            <div id="printable-bill" class="border border-slate-300 bg-white overflow-hidden shadow-sm text-slate-900">
+              <!-- Top Store Name Only (No Logo) -->
+              <div class="px-5 pt-5 pb-3 text-center border-b border-slate-200">
+                <h2 id="bill-header-title" class="text-2xl sm:text-3xl font-extrabold tracking-widest text-[#1E3A8A] leading-tight">BOBI</h2>
+                <p id="bill-header-subtitle" class="text-xs font-medium text-slate-600 mt-0.5">Grocery, Spices &amp; Gelomal Store</p>
+                <p id="bill-header-contact" class="hidden text-[11px] text-slate-500 mt-0.5"></p>
+              </div>
+
+              <!-- Full-Width Dark Navy Invoice Banner -->
+              <div class="bobi-blue text-white text-center py-1.5 px-4 text-xs font-bold uppercase tracking-widest">
+                Invoice
+              </div>
+
+              <!-- Two-Column Bill To & Invoice Metadata -->
+              <div class="grid grid-cols-2 gap-3 px-5 py-3 bg-blue-50/40 border-b border-slate-200 text-xs">
+                <div class="space-y-0.5">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Bill To:</div>
+                  <div id="bill-cust-name-pdf" class="font-bold text-slate-900">Walk-in Customer</div>
+                  <div id="bill-cust-phone-pdf" class="text-slate-600">Phone: -</div>
+                </div>
+                <div class="text-right space-y-0.5">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Invoice Details:</div>
+                  <div class="font-bold text-[#1E3A8A]" id="bill-number">Invoice No.: #BOBI-1001</div>
+                  <div id="bill-datetime" class="text-slate-600"></div>
+                </div>
+              </div>
+              <div id="bill-customer-display" class="hidden"></div>
+
+              <!-- Invoice Items Table -->
+              <div class="px-4 py-3">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bobi-blue text-white text-[10px] uppercase tracking-wider">
+                      <th class="py-2 px-2">Sl.</th>
+                      <th class="py-2 px-2">Description</th>
+                      <th class="py-2 px-2 text-right">Qty</th>
+                      <th class="py-2 px-2 text-center">Unit</th>
+                      <th class="py-2 px-2 text-right">Rate (₹)</th>
+                      <th class="py-2 px-2 text-right">Amount (₹)</th>
+                      <th class="py-2 px-1 no-print"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="bill-items-body" class="divide-y divide-slate-200 border-b border-slate-300">
+                    <!-- Populated by JS -->
+                  </tbody>
+                  <tfoot>
+                    <tr class="bg-blue-50/70 font-bold text-slate-900 border-b border-slate-300">
+                      <td class="py-2 px-2" colspan="2">Total (<span id="bill-total-items-count">0</span> Items)</td>
+                      <td class="py-2 px-2 text-right" colspan="2" id="bill-unit-summary">-</td>
+                      <td class="py-2 px-2 text-right">Total:</td>
+                      <td class="py-2 px-2 text-right text-[#1E3A8A]" id="bill-subtotal-cell">₹0.00</td>
+                      <td class="no-print"></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              <!-- Amount in Words & Grand Total Summary -->
+              <div class="px-5 pb-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-start text-xs">
+                <div class="sm:col-span-7">
+                  <div class="border border-slate-200 rounded overflow-hidden">
+                    <div class="bobi-blue text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
+                      Amount in Words
+                    </div>
+                    <div id="bill-amount-words" class="px-2.5 py-2 text-[11px] font-medium text-slate-700 bg-slate-50/60">
+                      Rupees Zero Only
+                    </div>
+                  </div>
+                </div>
+
+                <div class="sm:col-span-5 space-y-2">
+                  <div class="border border-[#1E3A8A] rounded overflow-hidden">
+                    <div class="flex justify-between items-center px-3 py-2.5 bobi-blue text-white">
+                      <span class="font-extrabold tracking-wide text-xs">GRAND TOTAL</span>
+                      <span id="bill-grand-total" class="text-base font-extrabold">₹0.00</span>
+                    </div>
+                  </div>
+                  <div class="pt-4 text-right">
+                    <div class="inline-block border-t border-slate-400 pt-1 px-3 text-[10px] font-semibold text-slate-600">
+                      Authorised Signatory
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 no-print">
+              <button id="btn-save-bill-only" type="button" class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-semibold hover:bg-emerald-700 transition">
+                <i data-lucide="save" class="w-4 h-4"></i>
+                Save Bill
+              </button>
+              <button id="btn-save-print-bill" type="button" class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bobi-blue text-white text-xs sm:text-sm font-semibold hover:bg-blue-800 transition">
+                <i data-lucide="printer" class="w-4 h-4"></i>
+                A4 PDF
+              </button>
+              <button id="btn-whatsapp-share" type="button" class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#16A34A] text-white text-xs sm:text-sm font-semibold hover:bg-green-700 transition">
+                <i data-lucide="share-2" class="w-4 h-4"></i>
+                WhatsApp
+              </button>
+              <button id="btn-copy-bill" type="button" class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-[#1E3A8A] text-[#1E3A8A] text-xs sm:text-sm font-semibold hover:bg-blue-50 transition">
+                <i data-lucide="copy" class="w-4 h-4"></i>
+                Copy
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: CUSTOMER LIST -->
+      <section id="view-customers" class="hidden max-w-5xl mx-auto space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+          <div class="flex items-center gap-2">
+            <button type="button" data-nav="home" class="back-home-btn p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <h2 class="text-lg font-bold bobi-blue-text">Customer List</h2>
+          </div>
+        </div>
+
+        <form id="customer-form" class="p-4 border border-slate-200 rounded-2xl bg-slate-50/50 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Customer Name *</label>
+            <input id="cust-name" type="text" required placeholder="e.g. Rahim Ali"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+            <input id="cust-phone" type="text" placeholder="e.g. 9876543210"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Note / Address</label>
+            <input id="cust-note" type="text" placeholder="Optional"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]" />
+          </div>
+          <button type="submit" class="py-2 px-4 rounded-lg bobi-blue text-white text-sm font-semibold hover:bg-blue-800 transition">
+            + Add Customer
+          </button>
+        </form>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                <th class="py-2.5 px-4">#</th>
+                <th class="py-2.5 px-4">Name</th>
+                <th class="py-2.5 px-4">Phone</th>
+                <th class="py-2.5 px-4">Note</th>
+                <th class="py-2.5 px-4 text-right">Bills</th>
+                <th class="py-2.5 px-4 text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody id="customers-table-body" class="divide-y divide-slate-100">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VIEW 4: MANAGE YOUR ITEMS -->
+      <section id="view-manage-items" class="hidden max-w-5xl mx-auto space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+          <div class="flex items-center gap-2">
+            <button type="button" data-nav="home" class="back-home-btn p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <h2 class="text-lg font-bold bobi-blue-text">Manage Your Items</h2>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-export-csv" type="button" class="px-3 py-1.5 rounded-lg bobi-blue text-white text-xs font-semibold hover:bg-blue-800">Export CSV</button>
+            <button id="btn-export-json" type="button" class="px-3 py-1.5 rounded-lg border border-[#1E3A8A] text-[#1E3A8A] text-xs font-semibold hover:bg-blue-50">Export JSON</button>
+            <button id="btn-copy-list" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50">Copy Text</button>
+          </div>
+        </div>
+
+        <form id="add-item-form" class="p-4 border border-slate-200 rounded-2xl bg-slate-50/50 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">New Item Name *</label>
+            <input id="new-item-name" type="text" required placeholder="e.g. Mustard Oil"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Price / Rate (₹)</label>
+            <input id="new-item-price" type="number" min="0" step="1" value="0"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]" />
+          </div>
+          <button type="submit" class="py-2 px-4 rounded-lg bobi-blue text-white text-sm font-semibold hover:bg-blue-800 transition">
+            + Add Item
+          </button>
+        </form>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                <th class="py-2.5 px-4">#</th>
+                <th class="py-2.5 px-4">Item Name</th>
+                <th class="py-2.5 px-4">Price / Rate (₹)</th>
+                <th class="py-2.5 px-4 text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody id="manage-items-body" class="divide-y divide-slate-100">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VIEW 5: EDIT YOUR ITEMS NAME -->
+      <section id="view-edit-names" class="hidden max-w-4xl mx-auto space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+          <div class="flex items-center gap-2">
+            <button type="button" data-nav="home" class="back-home-btn p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <h2 class="text-lg font-bold bobi-blue-text">Edit Your Items Name</h2>
+          </div>
+          <button id="btn-save-all-names" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs sm:text-sm font-semibold hover:bg-emerald-700 transition">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            Save All Changes
+          </button>
+        </div>
+
+        <!-- Add New Item inside Edit Items -->
+        <form id="edit-add-item-form" class="p-4 border border-slate-200 rounded-2xl bg-slate-50/50 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Add New Item Name *</label>
+            <input id="edit-new-item-name" type="text" required placeholder="e.g. Haldi / Tea"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Price / Rate (₹)</label>
+            <input id="edit-new-item-price" type="number" min="0" step="1" value="0"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]" />
+          </div>
+          <button type="submit" class="py-2 px-4 rounded-lg bobi-blue text-white text-sm font-semibold hover:bg-blue-800 transition">
+            + Add Item
+          </button>
+        </form>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                <th class="py-2.5 px-4 w-14">#</th>
+                <th class="py-2.5 px-4">Edit Item Name</th>
+                <th class="py-2.5 px-4 text-center w-28">Action</th>
+              </tr>
+            </thead>
+            <tbody id="edit-names-body" class="divide-y divide-slate-100">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VIEW 6: LATEST BILLS (PDF) — SAVE, EDIT, DELETE, PRINT -->
+      <section id="view-latest-bills" class="hidden max-w-5xl mx-auto space-y-5">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div class="flex items-center gap-2">
+            <button type="button" data-nav="home" class="back-home-btn p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <h2 class="text-lg font-bold bobi-blue-text">Latest Bills (PDF)</h2>
+          </div>
+          <button id="btn-create-fresh-bill" type="button" class="px-3.5 py-1.5 rounded-lg bobi-blue text-white text-xs font-semibold hover:bg-blue-800">
+            + Create New Bill
+          </button>
+        </div>
+
+        <div id="latest-bills-list" class="space-y-3">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
+      <!-- VIEW 7: CUSTOMER BILL TRACK -->
+      <section id="view-bill-track" class="hidden max-w-5xl mx-auto space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+          <div class="flex items-center gap-2">
+            <button type="button" data-nav="home" class="back-home-btn p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <h2 class="text-lg font-bold bobi-blue-text">Customer Bill Track</h2>
+          </div>
+          <input id="track-search-input" type="text" placeholder="Search customer name, phone or bill #..."
+            class="w-full sm:w-72 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]" />
+        </div>
+
+        <div id="bill-track-list" class="space-y-3">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
+    </main>
+
+  <!-- Modal: Edit Bill Header Name -->
+  <div id="bill-header-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4 no-print">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+      <div class="bobi-blue text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="font-bold text-base">Edit Bill Header Name</h3>
+        <button id="btn-close-hdr-modal" type="button" class="text-blue-100 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="bill-header-form" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Bill Header Name *</label>
+          <input id="hdr-input-title" type="text" required placeholder="e.g. BOBI"
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Shop Subtitle / Tagline</label>
+          <input id="hdr-input-subtitle" type="text" placeholder="e.g. Grocery, Spices & Gelomal Store"
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Shop Phone / Address (Optional)</label>
+          <input id="hdr-input-contact" type="text" placeholder="e.g. Guwahati | Ph: 9435149840"
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="btn-cancel-hdr-modal" type="button" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bobi-blue hover:bg-blue-800 rounded-lg">Save Bill Header</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  </div>
+
+  <script>
+    const APP_PIN = "9435149840";
+
+    const INITIAL_ITEMS = [
+      { id: 1, name: "Posto", price: 0 },
+      { id: 2, name: "Darcini", price: 0 },
+      { id: 3, name: "Doina", price: 0 },
+      { id: 4, name: "Suwabin", price: 0 },
+      { id: 5, name: "Birayani", price: 0 },
+      { id: 6, name: "Bogh Behor", price: 0 },
+      { id: 7, name: "Randhoni", price: 0 },
+      { id: 8, name: "Meti", price: 0 },
+      { id: 9, name: "Join", price: 0 },
+      { id: 10, name: "Kala Behor", price: 0 },
+      { id: 11, name: "Guomuri", price: 0 },
+      { id: 12, name: "Boss", price: 0 },
+      { id: 13, name: "Gulmoris", price: 0 },
+      { id: 14, name: "Holdi powder", price: 0 },
+      { id: 15, name: "Moris powder", price: 0 },
+      { id: 16, name: "Pasta", price: 0 },
+      { id: 17, name: "Long", price: 0 },
+      { id: 18, name: "Big Alice", price: 0 },
+      { id: 19, name: "Small Alice", price: 0 },
+      { id: 20, name: "Hoila", price: 0 },
+      { id: 21, name: "Kali Jira", price: 0 },
+      { id: 22, name: "Til", price: 0 },
+      { id: 23, name: "Jira", price: 0 },
+      { id: 24, name: "Bro Dail", price: 0 },
+      { id: 25, name: "Mugh Dail", price: 0 },
+      { id: 26, name: "Chato Dail", price: 0 },
+      { id: 27, name: "Matikalai", price: 0 },
+      { id: 28, name: "Boot Dail", price: 0 },
+      { id: 29, name: "Motor", price: 0 },
+      { id: 30, name: "Fasari Dail", price: 0 }
+    ];
+
+    const STORAGE_KEY = "bobi_shop_v3";
+    let state = {
+      items: JSON.parse(JSON.stringify(INITIAL_ITEMS)),
+      customers: [],
+      bills: [],
+      currentBill: [], // { itemId, name, qty, unit, rate }
+      editingBillNo: null, // if editing an existing saved bill
+      billNo: 1001,
+      billHeader: {
+        title: "BOBI",
+        subtitle: "Grocery, Spices & Gelomal Store",
+        contact: ""
+      },
+      activeView: "home"
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.items) && parsed.items.length) state.items = parsed.items;
+          if (Array.isArray(parsed.customers)) state.customers = parsed.customers;
+          if (Array.isArray(parsed.bills)) state.bills = parsed.bills;
+          if (Array.isArray(parsed.currentBill)) state.currentBill = parsed.currentBill;
+          if (typeof parsed.billNo === "number") state.billNo = parsed.billNo;
+          if (parsed.billHeader && typeof parsed.billHeader === "object") {
+            state.billHeader = { ...state.billHeader, ...parsed.billHeader };
+          }
+        }
+      } catch (e) {}
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      document.getElementById("toast-msg").textContent = msg;
+      t.classList.remove("hidden");
+      t.classList.add("flex");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        t.classList.add("hidden");
+        t.classList.remove("flex");
+      }, 2200);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatCurrency(val) {
+      const n = Number(val) || 0;
+      return "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    // PIN Lock Logic
+    document.getElementById("btn-toggle-pin-vis").addEventListener("click", () => {
+      const inp = document.getElementById("pin-input");
+      inp.type = inp.type === "password" ? "text" : "password";
+    });
+
+    document.getElementById("pin-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = document.getElementById("pin-input").value.trim();
+      if (val === APP_PIN) {
+        document.getElementById("pin-error").classList.add("hidden");
+        document.getElementById("pin-lock-screen").classList.add("hidden");
+        document.getElementById("pin-input").value = "";
+        showToast("Welcome to BOBI");
+      } else {
+        document.getElementById("pin-error").classList.remove("hidden");
+      }
+    });
+
+    document.getElementById("btn-lock-app").addEventListener("click", () => {
+      document.getElementById("pin-lock-screen").classList.remove("hidden");
+      document.getElementById("pin-input").value = "";
+      document.getElementById("pin-error").classList.add("hidden");
+      document.getElementById("pin-input").focus();
+    });
+
+    // Update Home Card Badges (no-op when badges are hidden)
+    function updateHomeBadges() {}
+
+    // Sidebar Toggle
+    const sidebar = document.getElementById("sidebar");
+    const backdrop = document.getElementById("sidebar-backdrop");
+    function openSidebar() {
+      sidebar.classList.remove("-translate-x-full");
+      backdrop.classList.remove("hidden");
+    }
+    function closeSidebar() {
+      sidebar.classList.add("-translate-x-full");
+      backdrop.classList.add("hidden");
+    }
+    document.getElementById("btn-toggle-sidebar").addEventListener("click", () => {
+      if (sidebar.classList.contains("-translate-x-full")) openSidebar();
+      else closeSidebar();
+    });
+    document.getElementById("btn-close-sidebar").addEventListener("click", closeSidebar);
+    backdrop.addEventListener("click", closeSidebar);
+
+    // Navigation
+    const VIEWS = ["home", "new-bill", "customers", "manage-items", "edit-names", "latest-bills", "bill-track"];
+    function navigateTo(view) {
+      state.activeView = view;
+      VIEWS.forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.toggle("hidden", v !== view);
+      });
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        const isActive = btn.dataset.nav === view;
+        btn.className = isActive
+          ? "nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-semibold bg-[#1E3A8A] text-white transition"
+          : "nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-200/70 transition";
+      });
+      closeSidebar();
+      updateHomeBadges();
+      if (view === "new-bill") { renderBillSelect(); renderCurrentBill(); }
+      if (view === "customers") renderCustomers();
+      if (view === "manage-items") renderManageItems();
+      if (view === "edit-names") renderEditNames();
+      if (view === "latest-bills") renderLatestBills();
+      if (view === "bill-track") renderBillTrack();
+    }
+
+    document.addEventListener("click", (e) => {
+      const navTarget = e.target.closest("[data-nav]");
+      if (navTarget) {
+        navigateTo(navTarget.dataset.nav);
+      }
+    });
+
+    // Render Sidebar Items List
+    function renderSidebarItems() {
+      document.getElementById("sidebar-item-count").textContent = state.items.length;
+      const container = document.getElementById("sidebar-items-list");
+      container.innerHTML = state.items.map((item, idx) => `
+        <button type="button" data-sidebar-item-id="${item.id}"
+          class="sidebar-item-btn w-full text-left px-2.5 py-2 rounded-md hover:bg-blue-50 flex items-center justify-between gap-2 text-xs transition">
+          <span class="truncate font-medium text-slate-800"><span class="text-slate-400 mr-1.5">${idx + 1}.</span>${escapeHtml(item.name)}</span>
+          <span class="text-slate-500 font-semibold shrink-0">${item.price > 0 ? "₹" + item.price : "-"}</span>
+        </button>
+      `).join("");
+      updateHomeBadges();
+    }
+
+    document.getElementById("sidebar-items-list").addEventListener("click", (e) => {
+      const btn = e.target.closest(".sidebar-item-btn");
+      if (!btn) return;
+      const id = Number(btn.dataset.sidebarItemId);
+      navigateTo("new-bill");
+      const sel = document.getElementById("bill-select-item");
+      sel.value = id;
+      const item = state.items.find(i => i.id === id);
+      if (item) document.getElementById("bill-input-rate").value = item.price || 0;
+    });
+
+    // Bill Generation & Editing
+    function updateBillDateTime() {
+      const now = new Date();
+      document.getElementById("bill-datetime").textContent = now.toLocaleString("en-IN", {
+        day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"
+      });
+    }
+
+    function renderBillSelect() {
+      const sel = document.getElementById("bill-select-item");
+      sel.innerHTML = state.items.map(item =>
+        `<option value="${item.id}">${escapeHtml(item.name)}${item.price > 0 ? " (₹" + item.price + ")" : ""}</option>`
+      ).join("");
+      const first = state.items[0];
+      if (first) document.getElementById("bill-input-rate").value = first.price || 0;
+    }
+
+    const UNIT_CONFIG = {
+      "": { label: "Quantity", rateLabel: "Rate (₹)", step: "1", min: "1", defaultVal: 1, presets: [1, 2, 5, 10], suffix: "" },
+      "kg": { label: "Kilogram (kg)", rateLabel: "Rate (₹/kg)", step: "0.25", min: "0.05", defaultVal: 1, presets: [0.25, 0.5, 1, 2, 5], suffix: " kg" },
+      "g": { label: "Gram (g)", rateLabel: "Rate (₹/g)", step: "50", min: "10", defaultVal: 250, presets: [100, 250, 500, 750], suffix: " g" },
+      "L": { label: "Liter (L)", rateLabel: "Rate (₹/L)", step: "0.25", min: "0.1", defaultVal: 1, presets: [0.5, 1, 2, 5], suffix: " L" },
+      "ml": { label: "Milliliter (ml)", rateLabel: "Rate (₹/ml)", step: "50", min: "10", defaultVal: 250, presets: [100, 250, 500], suffix: " ml" },
+      "pcs": { label: "Pieces (pcs)", rateLabel: "Rate (₹/pc)", step: "1", min: "1", defaultVal: 1, presets: [1, 2, 5, 10, 12], suffix: " pcs" }
+    };
+
+    function updateUnitUI() {
+      const unit = document.getElementById("bill-input-unit").value;
+      const cfg = UNIT_CONFIG[unit] || UNIT_CONFIG[""];
+      document.getElementById("bill-qty-label").textContent = cfg.label;
+      document.getElementById("bill-rate-label").textContent = cfg.rateLabel;
+      const qtyInp = document.getElementById("bill-input-qty");
+      qtyInp.step = cfg.step;
+      qtyInp.min = cfg.min;
+      qtyInp.value = cfg.defaultVal;
+
+      const presetsEl = document.getElementById("unit-quick-presets");
+      presetsEl.innerHTML = `<span class="text-[11px] font-semibold text-slate-500 mr-1">Quick:</span>` + cfg.presets.map(val =>
+        `<button type="button" data-preset-qty="${val}" class="unit-preset-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-[#1E3A8A] hover:text-[#1E3A8A] transition">${val}${cfg.suffix}</button>`
+      ).join("");
+    }
+
+    document.getElementById("bill-input-unit").addEventListener("change", updateUnitUI);
+    document.getElementById("unit-quick-presets").addEventListener("click", (e) => {
+      const btn = e.target.closest(".unit-preset-btn");
+      if (btn) {
+        document.getElementById("bill-input-qty").value = btn.dataset.presetQty;
+      }
+    });
+
+    document.getElementById("bill-select-item").addEventListener("change", (e) => {
+      const item = state.items.find(i => i.id === Number(e.target.value));
+      if (item) document.getElementById("bill-input-rate").value = item.price || 0;
+    });
+
+    function numberToWordsINR(num) {
+      const n = Math.round(Number(num) || 0);
+      if (n === 0) return "Rupees Zero Only";
+      const a = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+        "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+      const b = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+      function twoDigits(v) {
+        if (v < 20) return a[v];
+        return b[Math.floor(v / 10)] + (v % 10 ? " " + a[v % 10] : "");
+      }
+      function threeDigits(v) {
+        const h = Math.floor(v / 100);
+        const r = v % 100;
+        return (h ? a[h] + " Hundred" + (r ? " " : "") : "") + (r ? twoDigits(r) : "");
+      }
+      let out = [];
+      const crore = Math.floor(n / 10000000);
+      const lakh = Math.floor((n % 10000000) / 100000);
+      const thousand = Math.floor((n % 100000) / 1000);
+      const rest = n % 1000;
+      if (crore) out.push(twoDigits(crore) + " Crore");
+      if (lakh) out.push(twoDigits(lakh) + " Lakh");
+      if (thousand) out.push(twoDigits(thousand) + " Thousand");
+      if (rest) out.push(threeDigits(rest));
+      return "Rupees " + out.join(" ") + " Only";
+    }
+
+    document.getElementById("btn-add-to-bill").addEventListener("click", () => {
+      const itemId = Number(document.getElementById("bill-select-item").value);
+      const qty = Math.max(0.01, Number(document.getElementById("bill-input-qty").value) || 0);
+      const unit = document.getElementById("bill-input-unit").value;
+      const rate = Math.max(0, Number(document.getElementById("bill-input-rate").value) || 0);
+      const item = state.items.find(i => i.id === itemId);
+      if (!item) return;
+
+      const existing = state.currentBill.find(b => b.itemId === itemId && (b.unit || "") === unit);
+      if (existing) {
+        existing.qty = Number((existing.qty + qty).toFixed(2));
+        existing.rate = rate;
+      } else {
+        state.currentBill.push({ itemId, name: item.name, qty, unit, rate });
+      }
+      // Reset item input fields for next item
+      const cfg = UNIT_CONFIG[unit] || UNIT_CONFIG[""];
+      document.getElementById("bill-input-qty").value = cfg.defaultVal;
+      saveState();
+      renderCurrentBill();
+      updateHomeBadges();
+      showToast(`Added ${item.name}`);
+    });
+
+    function updateCustomerBanner() {
+      const name = document.getElementById("bill-customer-name").value.trim() || "Walk-in Customer";
+      const phone = document.getElementById("bill-customer-phone").value.trim() || "-";
+      document.getElementById("bill-cust-name-pdf").textContent = name;
+      document.getElementById("bill-cust-phone-pdf").textContent = `Phone: ${phone}`;
+    }
+    document.getElementById("bill-customer-name").addEventListener("input", updateCustomerBanner);
+    document.getElementById("bill-customer-phone").addEventListener("input", updateCustomerBanner);
+
+    function renderCurrentBill() {
+      updateBillDateTime();
+      updateCustomerBanner();
+      const activeNo = state.editingBillNo !== null ? state.editingBillNo : state.billNo;
+      document.getElementById("bill-number").textContent = `Invoice No.: #BOBI-${activeNo}`;
+      document.getElementById("bill-view-title").textContent = state.editingBillNo !== null
+        ? `Editing Bill #BOBI-${state.editingBillNo}`
+        : "New Bill — Generate Invoice";
+
+      const tbody = document.getElementById("bill-items-body");
+      if (state.currentBill.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400 text-xs">No items added yet. Select an item on the left to add to PDF invoice.</td></tr>`;
+      } else {
+        tbody.innerHTML = state.currentBill.map((line, idx) => {
+          const amt = (Number(line.qty) || 0) * (Number(line.rate) || 0);
+          return `
+            <tr class="${idx % 2 === 1 ? "bg-slate-50/50" : "bg-white"}">
+              <td class="py-2 px-2 text-slate-500">${idx + 1}</td>
+              <td class="py-2 px-2 font-semibold text-slate-900">${escapeHtml(line.name)}</td>
+              <td class="py-2 px-2 text-right">
+                <input type="number" min="0.01" step="0.5" value="${line.qty}" data-bill-idx="${idx}"
+                  class="bill-qty-inp w-12 px-1 py-0.5 text-right text-xs border border-slate-300 rounded no-print" />
+                <span class="hidden print:inline">${line.qty}</span>
+              </td>
+              <td class="py-2 px-2 text-center">
+                <select data-bill-unit-idx="${idx}" class="bill-unit-sel px-1 py-0.5 text-[11px] border border-slate-200 rounded bg-white no-print">
+                  <option value="" ${!line.unit ? "selected" : ""}>-</option>
+                  <option value="kg" ${line.unit === "kg" ? "selected" : ""}>kg</option>
+                  <option value="g" ${line.unit === "g" ? "selected" : ""}>g</option>
+                  <option value="L" ${line.unit === "L" ? "selected" : ""}>L</option>
+                  <option value="ml" ${line.unit === "ml" ? "selected" : ""}>ml</option>
+                  <option value="pcs" ${line.unit === "pcs" ? "selected" : ""}>pcs</option>
+                </select>
+                <span class="hidden print:inline text-slate-700">${escapeHtml(line.unit || "-")}</span>
+              </td>
+              <td class="py-2 px-2 text-right">
+                <input type="number" min="0" step="1" value="${line.rate}" data-bill-rate-idx="${idx}"
+                  class="bill-rate-inp w-14 px-1 py-0.5 text-right text-xs border border-slate-300 rounded no-print" />
+                <span class="hidden print:inline">${Number(line.rate).toFixed(2)}</span>
+              </td>
+              <td class="py-2 px-2 text-right font-semibold text-slate-900">${formatCurrency(amt)}</td>
+              <td class="py-2 px-1 text-center no-print">
+                <button type="button" data-rem-bill-idx="${idx}" class="rem-bill-btn text-slate-400 hover:text-rose-600 font-bold">&times;</button>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+      const total = state.currentBill.reduce((s, l) => s + (l.qty * l.rate), 0);
+      document.getElementById("bill-total-items-count").textContent = state.currentBill.length;
+      const unitTotals = {};
+      state.currentBill.forEach(l => {
+        const u = l.unit || "qty";
+        unitTotals[u] = Number(((unitTotals[u] || 0) + (Number(l.qty) || 0)).toFixed(3));
+      });
+      const summaryParts = Object.entries(unitTotals).map(([u, v]) => u === "qty" ? `${v} qty` : `${v} ${u}`);
+      document.getElementById("bill-unit-summary").textContent = summaryParts.length > 0 ? summaryParts.join(" • ") : "-";
+      document.getElementById("bill-subtotal-cell").textContent = formatCurrency(total);
+      document.getElementById("bill-grand-total").textContent = formatCurrency(total);
+      document.getElementById("bill-amount-words").textContent = numberToWordsINR(total);
+    }
+
+    document.getElementById("bill-items-body").addEventListener("input", (e) => {
+      const qInp = e.target.closest(".bill-qty-inp");
+      if (qInp) {
+        const line = state.currentBill[Number(qInp.dataset.billIdx)];
+        if (line) { line.qty = Math.max(0, Number(qInp.value) || 0); saveState(); renderCurrentBill(); }
+        return;
+      }
+      const rInp = e.target.closest(".bill-rate-inp");
+      if (rInp) {
+        const line = state.currentBill[Number(rInp.dataset.billRateIdx)];
+        if (line) { line.rate = Math.max(0, Number(rInp.value) || 0); saveState(); renderCurrentBill(); }
+      }
+    });
+
+    document.getElementById("bill-items-body").addEventListener("change", (e) => {
+      const uSel = e.target.closest(".bill-unit-sel");
+      if (uSel) {
+        const line = state.currentBill[Number(uSel.dataset.billUnitIdx)];
+        if (line) { line.unit = uSel.value; saveState(); renderCurrentBill(); }
+      }
+    });
+
+    document.getElementById("bill-items-body").addEventListener("click", (e) => {
+      const rem = e.target.closest(".rem-bill-btn");
+      if (rem) {
+        state.currentBill.splice(Number(rem.dataset.remBillIdx), 1);
+        saveState();
+        renderCurrentBill();
+        updateHomeBadges();
+      }
+    });
+
+    function clearCurrentBill() {
+      state.currentBill = [];
+      state.editingBillNo = null;
+      document.getElementById("bill-customer-name").value = "";
+      document.getElementById("bill-customer-phone").value = "";
+      updateCustomerBanner();
+      saveState();
+      renderCurrentBill();
+      updateHomeBadges();
+    }
+
+    document.getElementById("btn-clear-bill").addEventListener("click", () => {
+      clearCurrentBill();
+      showToast("Started fresh bill");
+    });
+
+    document.getElementById("btn-create-fresh-bill").addEventListener("click", () => {
+      clearCurrentBill();
+      navigateTo("new-bill");
+    });
+
+    function saveCurrentBillToHistory() {
+      if (state.currentBill.length === 0) {
+        showToast("Add at least 1 item to save bill");
+        return false;
+      }
+      const custName = document.getElementById("bill-customer-name").value.trim() || "Walk-in Customer";
+      const custPhone = document.getElementById("bill-customer-phone").value.trim();
+      const total = state.currentBill.reduce((s, l) => s + (l.qty * l.rate), 0);
+      const dateStr = document.getElementById("bill-datetime").textContent;
+
+      if (state.editingBillNo !== null) {
+        const existingIdx = state.bills.findIndex(b => b.billNo === state.editingBillNo);
+        const updatedRecord = {
+          billNo: state.editingBillNo,
+          date: dateStr,
+          customerName: custName,
+          customerPhone: custPhone,
+          items: JSON.parse(JSON.stringify(state.currentBill)),
+          total
+        };
+        if (existingIdx >= 0) state.bills[existingIdx] = updatedRecord;
+        else state.bills.unshift(updatedRecord);
+        showToast(`Updated Bill #BOBI-${state.editingBillNo}`);
+        state.editingBillNo = null;
+      } else {
+        const billRecord = {
+          billNo: state.billNo,
+          date: dateStr,
+          customerName: custName,
+          customerPhone: custPhone,
+          items: JSON.parse(JSON.stringify(state.currentBill)),
+          total
+        };
+        state.bills.unshift(billRecord);
+        if (custName !== "Walk-in Customer") {
+          const existingCust = state.customers.find(c => c.name.toLowerCase() === custName.toLowerCase());
+          if (existingCust) {
+            existingCust.billCount = (existingCust.billCount || 0) + 1;
+            if (custPhone) existingCust.phone = custPhone;
+          } else {
+            state.customers.unshift({ id: Date.now(), name: custName, phone: custPhone, note: "", billCount: 1 });
+          }
+        }
+        showToast(`Saved Bill #BOBI-${state.billNo}`);
+        state.billNo += 1;
+      }
+      saveState();
+      updateHomeBadges();
+      return true;
+    }
+
+    document.getElementById("btn-save-bill-only").addEventListener("click", () => {
+      if (saveCurrentBillToHistory()) {
+        clearCurrentBill();
+      }
+    });
+
+    document.getElementById("btn-save-print-bill").addEventListener("click", () => {
+      if (saveCurrentBillToHistory()) {
+        window.print();
+        setTimeout(() => clearCurrentBill(), 400);
+      }
+    });
+
+    function buildBillShareText() {
+      const activeNo = state.editingBillNo !== null ? state.editingBillNo : state.billNo;
+      const storeTitle = (state.billHeader && state.billHeader.title) ? state.billHeader.title : "BOBI";
+      const custName = document.getElementById("bill-customer-name").value.trim();
+      const total = state.currentBill.reduce((s, l) => s + (l.qty * l.rate), 0);
+      const lines = [
+        `*${storeTitle}* — Invoice #BOBI-${activeNo}`,
+        `Date: ${document.getElementById("bill-datetime").textContent}`
+      ];
+      if (custName) lines.push(`Customer: ${custName}`);
+      lines.push(`----------------------`);
+      state.currentBill.forEach((b, i) => {
+        const u = b.unit ? ` ${b.unit}` : "";
+        lines.push(`${i + 1}. ${b.name} (${b.qty}${u} x ₹${b.rate}) = ₹${(b.qty * b.rate).toFixed(2)}`);
+      });
+      lines.push(`----------------------`);
+      lines.push(`*GRAND TOTAL: ₹${total.toFixed(2)}*`);
+      return lines.join("\n");
+    }
+
+    document.getElementById("btn-copy-bill").addEventListener("click", () => {
+      if (state.currentBill.length === 0) { showToast("Bill is empty"); return; }
+      copyText(buildBillShareText());
+    });
+
+    document.getElementById("btn-whatsapp-share").addEventListener("click", () => {
+      if (state.currentBill.length === 0) { showToast("Add items to share bill on WhatsApp"); return; }
+      const text = buildBillShareText();
+      copyText(text);
+      const url = "https://wa.me/?text=" + encodeURIComponent(text);
+      window.open(url, "_blank", "noopener,noreferrer");
+      showToast("Opening WhatsApp Share...");
+    });
+
+    // Customers View
+    function renderCustomers() {
+      const tbody = document.getElementById("customers-table-body");
+      if (state.customers.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">No customers yet. Add a customer above or save a bill with a customer name.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = state.customers.map((c, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-4 text-slate-400">${idx + 1}</td>
+          <td class="py-2.5 px-4 font-semibold text-slate-900">${escapeHtml(c.name)}</td>
+          <td class="py-2.5 px-4 text-slate-600">${escapeHtml(c.phone || "-")}</td>
+          <td class="py-2.5 px-4 text-slate-500">${escapeHtml(c.note || "-")}</td>
+          <td class="py-2.5 px-4 text-right font-semibold">${c.billCount || 0}</td>
+          <td class="py-2.5 px-4 text-center">
+            <button type="button" data-del-cust="${c.id}" class="del-cust-btn text-xs text-rose-600 hover:underline">Delete</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    document.getElementById("customer-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("cust-name").value.trim();
+      const phone = document.getElementById("cust-phone").value.trim();
+      const note = document.getElementById("cust-note").value.trim();
+      if (!name) return;
+      state.customers.unshift({ id: Date.now(), name, phone, note, billCount: 0 });
+      saveState();
+      e.target.reset();
+      renderCustomers();
+      updateHomeBadges();
+      showToast("Customer added");
+    });
+
+    document.getElementById("customers-table-body").addEventListener("click", (e) => {
+      const btn = e.target.closest(".del-cust-btn");
+      if (btn) {
+        state.customers = state.customers.filter(c => c.id !== Number(btn.dataset.delCust));
+        saveState();
+        renderCustomers();
+        updateHomeBadges();
+      }
+    });
+
+    // Manage Your Items View
+    function renderManageItems() {
+      const tbody = document.getElementById("manage-items-body");
+      tbody.innerHTML = state.items.map((item, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-4 text-slate-400">${idx + 1}</td>
+          <td class="py-2.5 px-4 font-semibold text-slate-900">${escapeHtml(item.name)}</td>
+          <td class="py-2.5 px-4">
+            <input type="number" min="0" step="1" value="${item.price}" data-item-price="${item.id}"
+              class="item-price-inp w-24 px-2.5 py-1 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]" />
+          </td>
+          <td class="py-2.5 px-4 text-center">
+            <button type="button" data-del-item="${item.id}" class="del-item-btn text-xs text-rose-600 hover:underline font-medium">Delete</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    document.getElementById("add-item-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("new-item-name").value.trim();
+      const price = Math.max(0, Number(document.getElementById("new-item-price").value) || 0);
+      if (!name) return;
+      const maxId = state.items.reduce((m, i) => Math.max(m, i.id), 0);
+      state.items.push({ id: maxId + 1, name, price });
+      saveState();
+      e.target.reset();
+      renderManageItems();
+      renderSidebarItems();
+      showToast(`Added "${name}"`);
+    });
+
+    document.getElementById("manage-items-body").addEventListener("input", (e) => {
+      const inp = e.target.closest(".item-price-inp");
+      if (inp) {
+        const item = state.items.find(i => i.id === Number(inp.dataset.itemPrice));
+        if (item) {
+          item.price = Math.max(0, Number(inp.value) || 0);
+          saveState();
+          renderSidebarItems();
+        }
+      }
+    });
+
+    document.getElementById("manage-items-body").addEventListener("click", (e) => {
+      const btn = e.target.closest(".del-item-btn");
+      if (btn) {
+        const id = Number(btn.dataset.delItem);
+        state.items = state.items.filter(i => i.id !== id);
+        saveState();
+        renderManageItems();
+        renderSidebarItems();
+        showToast("Item removed");
+      }
+    });
+
+    // Edit Your Items Name View
+    function renderEditNames() {
+      const tbody = document.getElementById("edit-names-body");
+      tbody.innerHTML = state.items.map((item, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-4 text-slate-400">${idx + 1}</td>
+          <td class="py-2 px-4">
+            <input type="text" value="${escapeHtml(item.name)}" id="edit-name-input-${item.id}" data-edit-name="${item.id}"
+              class="edit-name-inp w-full max-w-md px-3 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#1E3A8A]" />
+          </td>
+          <td class="py-2 px-4 text-center">
+            <button type="button" data-save-name-id="${item.id}" class="save-name-btn px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition">
+              Save
+            </button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    document.getElementById("edit-names-body").addEventListener("click", (e) => {
+      const saveBtn = e.target.closest(".save-name-btn");
+      if (saveBtn) {
+        const id = Number(saveBtn.dataset.saveNameId);
+        const inp = document.getElementById(`edit-name-input-${id}`);
+        const item = state.items.find(i => i.id === id);
+        if (item && inp && inp.value.trim()) {
+          item.name = inp.value.trim();
+          saveState();
+          renderSidebarItems();
+          showToast(`Saved "${item.name}"`);
+        } else {
+          showToast("Item name cannot be empty");
+        }
+      }
+    });
+
+    document.getElementById("btn-save-all-names").addEventListener("click", () => {
+      let updatedCount = 0;
+      document.querySelectorAll(".edit-name-inp").forEach(inp => {
+        const id = Number(inp.dataset.editName);
+        const item = state.items.find(i => i.id === id);
+        if (item && inp.value.trim()) {
+          item.name = inp.value.trim();
+          updatedCount++;
+        }
+      });
+      saveState();
+      renderSidebarItems();
+      showToast(`Saved ${updatedCount} items`);
+    });
+
+    document.getElementById("edit-add-item-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("edit-new-item-name").value.trim();
+      const price = Math.max(0, Number(document.getElementById("edit-new-item-price").value) || 0);
+      if (!name) return;
+      const maxId = state.items.reduce((m, i) => Math.max(m, i.id), 0);
+      state.items.push({ id: maxId + 1, name, price });
+      saveState();
+      e.target.reset();
+      renderEditNames();
+      renderSidebarItems();
+      showToast(`Added "${name}"`);
+    });
+
+    // Latest Bills (PDF) View — Edit, Delete, Print
+    function renderLatestBills() {
+      const container = document.getElementById("latest-bills-list");
+      if (state.bills.length === 0) {
+        container.innerHTML = `<div class="p-8 text-center border border-slate-200 rounded-2xl text-slate-400 text-sm">No saved bills yet. Create a bill and click <strong>Save Bill</strong> or <strong>Save &amp; PDF</strong> to see it here.</div>`;
+        return;
+      }
+      container.innerHTML = state.bills.map((b, idx) => {
+        const itemsPreview = (b.items || []).map(it => `${escapeHtml(it.name)} (${it.qty}${it.unit ? " " + escapeHtml(it.unit) : ""} × ₹${it.rate})`).join(", ");
+        return `
+        <div class="p-4 border border-slate-200 rounded-2xl flex flex-wrap items-center justify-between gap-3 hover:border-[#1E3A8A] transition">
+          <div class="min-w-0 flex-1">
+            <div class="font-bold text-[#1E3A8A]">BILL #BOBI-${b.billNo} — ${escapeHtml(b.customerName)} ${b.customerPhone ? `<span class="text-xs font-normal text-slate-500">(${escapeHtml(b.customerPhone)})</span>` : ""}</div>
+            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(b.date)} &bull; ${b.items.length} items</div>
+            <div class="text-xs text-slate-700 mt-1 truncate">${itemsPreview}</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-base font-extrabold text-slate-900 mr-2">${formatCurrency(b.total)}</span>
+            <button type="button" data-edit-bill-idx="${idx}" class="edit-bill-btn px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100">
+              Edit
+            </button>
+            <button type="button" data-load-bill-idx="${idx}" class="load-pdf-btn px-3 py-1.5 rounded-lg bobi-blue text-white text-xs font-semibold hover:bg-blue-800">
+              Print PDF
+            </button>
+            <button type="button" data-del-bill-idx="${idx}" class="del-bill-btn px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50">
+              Delete
+            </button>
+          </div>
+        </div>
+      `;}).join("");
+    }
+
+    document.getElementById("latest-bills-list").addEventListener("click", (e) => {
+      const editBtn = e.target.closest(".edit-bill-btn");
+      if (editBtn) {
+        const b = state.bills[Number(editBtn.dataset.editBillIdx)];
+        if (!b) return;
+        state.currentBill = JSON.parse(JSON.stringify(b.items));
+        state.editingBillNo = b.billNo;
+        document.getElementById("bill-customer-name").value = b.customerName === "Walk-in Customer" ? "" : b.customerName;
+        document.getElementById("bill-customer-phone").value = b.customerPhone || "";
+        navigateTo("new-bill");
+        updateCustomerBanner();
+        showToast(`Editing Bill #BOBI-${b.billNo}`);
+        return;
+      }
+      const pdfBtn = e.target.closest(".load-pdf-btn");
+      if (pdfBtn) {
+        const b = state.bills[Number(pdfBtn.dataset.loadBillIdx)];
+        if (!b) return;
+        state.currentBill = JSON.parse(JSON.stringify(b.items));
+        state.editingBillNo = b.billNo;
+        document.getElementById("bill-customer-name").value = b.customerName === "Walk-in Customer" ? "" : b.customerName;
+        document.getElementById("bill-customer-phone").value = b.customerPhone || "";
+        navigateTo("new-bill");
+        updateCustomerBanner();
+        setTimeout(() => window.print(), 200);
+        return;
+      }
+      const delBtn = e.target.closest(".del-bill-btn");
+      if (delBtn) {
+        const idx = Number(delBtn.dataset.delBillIdx);
+        const removed = state.bills.splice(idx, 1)[0];
+        saveState();
+        renderLatestBills();
+        updateHomeBadges();
+        if (removed) showToast(`Deleted Bill #BOBI-${removed.billNo}`);
+      }
+    });
+
+    // Export Helpers
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("Copied to clipboard")).catch(() => legacyCopy(text));
+      } else legacyCopy(text);
+    }
+    function legacyCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); showToast("Copied to clipboard"); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    document.getElementById("btn-export-csv").addEventListener("click", () => {
+      const rows = [["#", "Item Name", "Price (INR)"]];
+      state.items.forEach((item, idx) => rows.push([idx + 1, item.name, item.price]));
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      downloadFile("BOBI_Items.csv", csv, "text/csv;charset=utf-8;");
+      showToast("Exported CSV");
+    });
+
+    document.getElementById("btn-export-json").addEventListener("click", () => {
+      downloadFile("BOBI_Items.json", JSON.stringify(state.items, null, 2), "application/json");
+      showToast("Exported JSON");
+    });
+
+    document.getElementById("btn-copy-list").addEventListener("click", () => {
+      const lines = ["BOBI SHOP — ITEM LIST", "====================="];
+      state.items.forEach((item, idx) => lines.push(`${idx + 1}. ${item.name} — ₹${item.price}`));
+      copyText(lines.join("\n"));
+    });
+
+    function applyBillHeader() {
+      const h = state.billHeader || { title: "BOBI", subtitle: "Grocery, Spices & Gelomal Store", contact: "" };
+      document.getElementById("bill-header-title").textContent = h.title || "BOBI";
+      document.getElementById("bill-header-subtitle").textContent = h.subtitle || "";
+      const cEl = document.getElementById("bill-header-contact");
+      if (h.contact && h.contact.trim()) {
+        cEl.textContent = h.contact.trim();
+        cEl.classList.remove("hidden");
+      } else {
+        cEl.classList.add("hidden");
+      }
+    }
+
+    // Home Quick Action 1: Add Item
+    document.getElementById("btn-home-add-item").addEventListener("click", () => {
+      navigateTo("manage-items");
+      setTimeout(() => document.getElementById("new-item-name").focus(), 100);
+    });
+
+    // Home Quick Action 2: Customer Bill Track
+    function renderBillTrack() {
+      const q = (document.getElementById("track-search-input").value || "").trim().toLowerCase();
+      const container = document.getElementById("bill-track-list");
+      const filtered = state.bills.filter(b => {
+        if (!q) return true;
+        return (b.customerName || "").toLowerCase().includes(q)
+          || (b.customerPhone || "").toLowerCase().includes(q)
+          || String(b.billNo).includes(q);
+      });
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="p-8 text-center border border-slate-200 rounded-2xl text-slate-400 text-sm">No matching customer bills found. Save a bill first to track it here.</div>`;
+        return;
+      }
+      container.innerHTML = filtered.map((b) => {
+        const realIdx = state.bills.indexOf(b);
+        const itemsPreview = (b.items || []).map(it => `${escapeHtml(it.name)} (${it.qty}${it.unit ? " " + escapeHtml(it.unit) : ""} × ₹${it.rate})`).join(", ");
+        return `
+          <div class="p-4 border border-slate-200 rounded-2xl flex flex-wrap items-center justify-between gap-3 hover:border-sky-600 transition">
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-slate-900">${escapeHtml(b.customerName)} ${b.customerPhone ? `<span class="text-xs font-normal text-slate-500">(${escapeHtml(b.customerPhone)})</span>` : ""}</div>
+              <div class="text-xs text-slate-500 mt-0.5">BILL #BOBI-${b.billNo} &bull; ${escapeHtml(b.date)} &bull; ${b.items.length} items</div>
+              <div class="text-xs text-slate-700 mt-1 truncate">${itemsPreview}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-base font-extrabold text-[#1E3A8A] mr-2">${formatCurrency(b.total)}</span>
+              <button type="button" data-track-pdf-idx="${realIdx}" class="track-pdf-btn px-3 py-1.5 rounded-lg bobi-blue text-white text-xs font-semibold hover:bg-blue-800">
+                PDF View
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("track-search-input").addEventListener("input", renderBillTrack);
+    document.getElementById("bill-track-list").addEventListener("click", (e) => {
+      const btn = e.target.closest(".track-pdf-btn");
+      if (!btn) return;
+      const b = state.bills[Number(btn.dataset.trackPdfIdx)];
+      if (!b) return;
+      state.currentBill = JSON.parse(JSON.stringify(b.items));
+      state.editingBillNo = b.billNo;
+      document.getElementById("bill-customer-name").value = b.customerName === "Walk-in Customer" ? "" : b.customerName;
+      document.getElementById("bill-customer-phone").value = b.customerPhone || "";
+      navigateTo("new-bill");
+      updateCustomerBanner();
+      setTimeout(() => window.print(), 200);
+    });
+
+    // Home Quick Action 3: Edit Bill Header Name
+    const hdrModal = document.getElementById("bill-header-modal");
+    function openHdrModal() {
+      document.getElementById("hdr-input-title").value = state.billHeader.title || "BOBI";
+      document.getElementById("hdr-input-subtitle").value = state.billHeader.subtitle || "";
+      document.getElementById("hdr-input-contact").value = state.billHeader.contact || "";
+      hdrModal.classList.remove("hidden");
+      hdrModal.classList.add("flex");
+    }
+    function closeHdrModal() {
+      hdrModal.classList.add("hidden");
+      hdrModal.classList.remove("flex");
+    }
+    document.getElementById("btn-home-edit-bill-header").addEventListener("click", openHdrModal);
+    document.getElementById("btn-close-hdr-modal").addEventListener("click", closeHdrModal);
+    document.getElementById("btn-cancel-hdr-modal").addEventListener("click", closeHdrModal);
+    document.getElementById("bill-header-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      state.billHeader = {
+        title: document.getElementById("hdr-input-title").value.trim() || "BOBI",
+        subtitle: document.getElementById("hdr-input-subtitle").value.trim(),
+        contact: document.getElementById("hdr-input-contact").value.trim()
+      };
+      saveState();
+      applyBillHeader();
+      closeHdrModal();
+      showToast("Bill header updated");
+    });
+
+    // Home Quick Action 4: PDF Bill View (opens latest saved bill or current bill in print/PDF view)
+    document.getElementById("btn-home-pdf-view").addEventListener("click", () => {
+      if (state.bills.length > 0) {
+        const latest = state.bills[0];
+        state.currentBill = JSON.parse(JSON.stringify(latest.items));
+        state.editingBillNo = latest.billNo;
+        document.getElementById("bill-customer-name").value = latest.customerName === "Walk-in Customer" ? "" : latest.customerName;
+        document.getElementById("bill-customer-phone").value = latest.customerPhone || "";
+        navigateTo("new-bill");
+        updateCustomerBanner();
+        setTimeout(() => window.print(), 200);
+      } else if (state.currentBill.length > 0) {
+        navigateTo("new-bill");
+        setTimeout(() => window.print(), 200);
+      } else {
+        navigateTo("new-bill");
+        showToast("Add items to generate a PDF bill");
+      }
+    });
+
+    // 2-Banner Auto-Slider
+    let bannerIndex = 0;
+    let bannerTimer = null;
+    function showBannerSlide(idx) {
+      bannerIndex = idx % 2;
+      const track = document.getElementById("banner-track");
+      if (track) track.style.transform = `translateX(-${bannerIndex * 100}%)`;
+      document.querySelectorAll(".banner-dot").forEach((dot, i) => {
+        dot.className = i === bannerIndex
+          ? "banner-dot w-4 h-1.5 rounded-full bg-white transition-all"
+          : "banner-dot w-1.5 h-1.5 rounded-full bg-white/50 transition-all";
+      });
+    }
+    function startBannerSlider() {
+      clearInterval(bannerTimer);
+      bannerTimer = setInterval(() => showBannerSlide((bannerIndex + 1) % 2), 4000);
+    }
+    document.querySelectorAll(".banner-dot").forEach(dot => {
+      dot.addEventListener("click", (e) => {
+        e.stopPropagation();
+        showBannerSlide(Number(dot.dataset.bannerDot));
+        startBannerSlider();
+      });
+    });
+
+    // Init
+    loadState();
+    startBannerSlider();
+    applyBillHeader();
+    updateUnitUI();
+    renderSidebarItems();
+    navigateTo("home");
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>
